@@ -12,6 +12,7 @@ import { QuickChatSheet } from "@/components/QuickChatSheet";
 import { SquadOnboardingSheet } from "@/components/SquadOnboardingSheet";
 import { TodayScreen } from "@/components/TodayScreen";
 import { UpdateMasjidSheet } from "@/components/UpdateMasjidSheet";
+import { WelcomeNameModal } from "@/components/WelcomeNameModal";
 import {
   DEFAULT_INVITE_CODE,
   DEFAULT_SQUAD_NAME,
@@ -20,6 +21,13 @@ import {
   INITIAL_MY_POLL_CHOICE,
   INITIAL_SQUAD_MEMBERS,
 } from "@/data/initial-data";
+import {
+  getOrCreateDeviceUserCode,
+  getSavedDeviceProfileId,
+  getSavedDisplayName,
+  saveDeviceProfileId,
+  saveDisplayName,
+} from "@/lib/device-profile";
 import {
   playAdhanAlertClip,
   playAdhanChime,
@@ -54,6 +62,7 @@ import {
   fetchSquadBootstrap,
   getTodayDateKey,
   insertGroupMessage,
+  joinSquadInSupabase,
   makeInitials,
   respondToFriendRequest,
   sendFriendRequest,
@@ -65,6 +74,7 @@ import {
   syncFlagMasjid,
   syncUpdateMasjidTimetable,
   updateGroupLinkedMasjid,
+  updateUserProfileAndMemberName,
   upsertSalahPoll,
 } from "@/lib/supabase";
 import type {
@@ -146,6 +156,10 @@ export function JamaahSyncApp() {
   const [pushStatusLabel, setPushStatusLabel] = useState<string | null>(null);
 
   const [memberProfile, setMemberProfile] = useState<MemberProfile | null>(null);
+  const [deviceUserCode, setDeviceUserCode] = useState<string>("");
+  const [deviceProfileId, setDeviceProfileId] = useState<string | null>(null);
+  const [displayName, setDisplayName] = useState<string | null>(null);
+  const [isWelcomeNameOpen, setIsWelcomeNameOpen] = useState(false);
   const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
   const [initialJoinCode, setInitialJoinCode] = useState("");
   const [initialFriendCode, setInitialFriendCode] = useState("");
@@ -155,7 +169,7 @@ export function JamaahSyncApp() {
   const [groupId, setGroupId] = useState<string | null>(null);
   const [squadName, setSquadName] = useState<string>(DEFAULT_SQUAD_NAME);
   const [inviteCode, setInviteCode] = useState<string>(DEFAULT_INVITE_CODE);
-  const [currentMemberId, setCurrentMemberId] = useState<string>("m-adil");
+  const [currentMemberId, setCurrentMemberId] = useState<string>("");
   const [squadMembers, setSquadMembers] = useState<SquadMember[]>(
     INITIAL_SQUAD_MEMBERS
   );
@@ -207,6 +221,17 @@ export function JamaahSyncApp() {
   const memberProfileRef = useRef<MemberProfile | null>(memberProfile);
   memberProfileRef.current = memberProfile;
 
+  const deviceUserCodeRef = useRef<string>(deviceUserCode);
+  deviceUserCodeRef.current = deviceUserCode;
+
+  const deviceProfileIdRef = useRef<string | null>(deviceProfileId);
+  deviceProfileIdRef.current = deviceProfileId;
+
+  const displayNameRef = useRef<string | null>(displayName);
+  displayNameRef.current = displayName;
+
+  const pendingDeepLinkRef = useRef<"join" | "friend" | null>(null);
+
   const adhanAudioEnabledRef = useRef<boolean>(adhanAudioEnabled);
   adhanAudioEnabledRef.current = adhanAudioEnabled;
 
@@ -222,8 +247,14 @@ export function JamaahSyncApp() {
 
   const refreshUserAndFriendMasjids = useCallback(
     async (overrideUserCode?: string | null, overrideProfileId?: string | null) => {
-      const userCode = overrideUserCode ?? memberProfileRef.current?.friendCode;
-      const profileId = overrideProfileId ?? memberProfileRef.current?.profileId;
+      const userCode =
+        overrideUserCode ??
+        memberProfileRef.current?.friendCode ??
+        deviceUserCodeRef.current;
+      const profileId =
+        overrideProfileId ??
+        memberProfileRef.current?.profileId ??
+        deviceProfileIdRef.current;
       const res = await fetchMasjidsForUserAndFriends({
         userCode,
         profileId,
@@ -262,11 +293,11 @@ export function JamaahSyncApp() {
       const effectiveUserCode =
         overrideUserCode !== undefined
           ? overrideUserCode
-          : memberProfileRef.current?.friendCode;
+          : memberProfileRef.current?.friendCode ?? deviceUserCodeRef.current;
       const effectiveProfileId =
         overrideProfileId !== undefined
           ? overrideProfileId
-          : memberProfileRef.current?.profileId;
+          : memberProfileRef.current?.profileId ?? deviceProfileIdRef.current;
 
       const bootstrap = await fetchSquadBootstrap(
         targetInviteCode,
@@ -337,6 +368,16 @@ export function JamaahSyncApp() {
     let initialMasjids: MasjidRecord[] = [];
     let savedProfile: MemberProfile | null = null;
     let bootEnabledPrayers: EnabledPrayersMap = DEFAULT_ENABLED_PRAYERS;
+    const bootDeviceCode = getOrCreateDeviceUserCode();
+    const storedDeviceProfileId = getSavedDeviceProfileId();
+    let savedDisplayName = getSavedDisplayName();
+
+    setDeviceUserCode(bootDeviceCode);
+    deviceUserCodeRef.current = bootDeviceCode;
+    if (storedDeviceProfileId) {
+      setDeviceProfileId(storedDeviceProfileId);
+      deviceProfileIdRef.current = storedDeviceProfileId;
+    }
 
     try {
       const rawProfile = window.localStorage.getItem(
@@ -345,9 +386,13 @@ export function JamaahSyncApp() {
       if (rawProfile) {
         const parsed = JSON.parse(rawProfile) as MemberProfile;
         if (parsed?.inviteCode && parsed?.memberId && parsed?.userName) {
-          savedProfile = parsed;
-          setMemberProfile(parsed);
-          memberProfileRef.current = parsed;
+          savedProfile = {
+            ...parsed,
+            friendCode: bootDeviceCode,
+            profileId: storedDeviceProfileId ?? parsed.profileId,
+          };
+          setMemberProfile(savedProfile);
+          memberProfileRef.current = savedProfile;
           setSquadName(parsed.groupName);
           setInviteCode(parsed.inviteCode);
           setCurrentMemberId(parsed.memberId);
@@ -355,7 +400,15 @@ export function JamaahSyncApp() {
           if (parsed.groupId && parsed.groupId !== "local-demo") {
             setGroupId(parsed.groupId);
           }
+          if (!savedDisplayName && parsed.userName.trim()) {
+            savedDisplayName = saveDisplayName(parsed.userName);
+          }
         }
+      }
+
+      if (savedDisplayName) {
+        setDisplayName(savedDisplayName);
+        displayNameRef.current = savedDisplayName;
       }
 
       const params = new URLSearchParams(window.location.search);
@@ -364,12 +417,22 @@ export function JamaahSyncApp() {
 
       if (joinParam && /^[A-Z0-9]{6}$/.test(joinParam)) {
         setInitialJoinCode(joinParam);
-        setIsOnboardingOpen(true);
+        if (savedDisplayName) {
+          setIsOnboardingOpen(true);
+        } else {
+          pendingDeepLinkRef.current = "join";
+          setIsWelcomeNameOpen(true);
+        }
       } else if (friendParam && /^[A-Z0-9-]{4,20}$/.test(friendParam)) {
         setInitialFriendCode(friendParam);
-        setIsFriendsOpen(true);
-      } else if (!savedProfile) {
-        setIsOnboardingOpen(true);
+        if (savedDisplayName) {
+          setIsFriendsOpen(true);
+        } else {
+          pendingDeepLinkRef.current = "friend";
+          setIsWelcomeNameOpen(true);
+        }
+      } else if (!savedDisplayName) {
+        setIsWelcomeNameOpen(true);
       }
 
       const tipDismissed =
@@ -469,36 +532,33 @@ export function JamaahSyncApp() {
       setAdhanTimes(res.today);
     });
 
-    // Hydrate user profile first, then squad bootstrap + friendships sequentially (race-free)
+    // Hydrate device user profile first, then squad bootstrap + friendships sequentially
     const initialLinked =
       initialMasjids.find((m) => m.isLinked) ?? initialMasjids[0];
     const bootPrayer = getNextJamaahTarget(initialLinked, cached.today).prayer;
     const bootCode = savedProfile?.inviteCode ?? DEFAULT_INVITE_CODE;
-    const profileUserName = savedProfile?.userName ?? "Adil";
 
     void (async () => {
       try {
         const userProf = await ensureUserProfile({
-          userName: profileUserName,
-          profileId: savedProfile?.profileId,
-          friendCode: savedProfile?.friendCode,
+          userName: savedDisplayName,
+          profileId: storedDeviceProfileId,
+          friendCode: bootDeviceCode,
         }).catch(() => null);
 
         if (userProf) {
-          const base: MemberProfile = savedProfile ?? {
-            memberId: "m-adil",
-            userName: userProf.userName,
-            groupId: "",
-            inviteCode: bootCode,
-            groupName: DEFAULT_SQUAD_NAME,
-          };
-          const updated: MemberProfile = {
-            ...base,
-            profileId: userProf.id,
-            friendCode: userProf.friendCode,
-          };
-          memberProfileRef.current = updated;
+          saveDeviceProfileId(userProf.id);
+          setDeviceProfileId(userProf.id);
+          deviceProfileIdRef.current = userProf.id;
+
           if (savedProfile) {
+            const updated: MemberProfile = {
+              ...savedProfile,
+              userName: savedDisplayName || userProf.userName,
+              profileId: userProf.id,
+              friendCode: userProf.friendCode,
+            };
+            memberProfileRef.current = updated;
             setMemberProfile(updated);
             try {
               window.localStorage.setItem(
@@ -519,8 +579,8 @@ export function JamaahSyncApp() {
           bootPrayer,
           savedProfile?.memberId,
           false,
-          userProf?.friendCode ?? savedProfile?.friendCode,
-          userProf?.id ?? savedProfile?.profileId
+          userProf?.friendCode ?? bootDeviceCode,
+          userProf?.id ?? storedDeviceProfileId
         );
       } catch {
         // Offline / fallback already rendered from localStorage
@@ -672,19 +732,19 @@ export function JamaahSyncApp() {
 
   // Real-time subscription on friendships for incoming requests & acceptances
   useEffect(() => {
-    const profileId = memberProfile?.profileId;
+    const profileId = memberProfile?.profileId ?? deviceProfileId;
     if (!profileId) return;
 
     return subscribeToFriendships(profileId, () => {
       void fetchFriendships(profileId).then((list) => {
         setFriendships(list);
         void refreshUserAndFriendMasjids(
-          memberProfileRef.current?.friendCode,
+          memberProfileRef.current?.friendCode ?? deviceUserCodeRef.current,
           profileId
         );
       });
     });
-  }, [memberProfile?.profileId, refreshUserAndFriendMasjids]);
+  }, [memberProfile?.profileId, deviceProfileId, refreshUserAndFriendMasjids]);
 
   // Auto-dismiss incoming nudge alert banner after 10s
   useEffect(() => {
@@ -743,17 +803,30 @@ export function JamaahSyncApp() {
 
     const userProf = await ensureUserProfile({
       userName: profile.userName,
-      profileId: profile.profileId,
-      friendCode: profile.friendCode,
+      profileId: profile.profileId ?? deviceProfileIdRef.current,
+      friendCode: profile.friendCode ?? deviceUserCodeRef.current,
     }).catch(() => null);
+
+    if (userProf) {
+      saveDeviceProfileId(userProf.id);
+      setDeviceProfileId(userProf.id);
+      deviceProfileIdRef.current = userProf.id;
+    }
+    const cleanUserName = saveDisplayName(profile.userName);
+    setDisplayName(cleanUserName);
+    displayNameRef.current = cleanUserName;
 
     const enriched: MemberProfile = userProf
       ? {
           ...profile,
+          userName: cleanUserName || userProf.userName,
           profileId: userProf.id,
           friendCode: userProf.friendCode,
         }
-      : profile;
+      : {
+          ...profile,
+          friendCode: profile.friendCode ?? deviceUserCodeRef.current,
+        };
 
     memberProfileRef.current = enriched;
     setMemberProfile(enriched);
@@ -777,22 +850,117 @@ export function JamaahSyncApp() {
         activePrayerRef.current,
         enriched.memberId,
         true,
-        enriched.friendCode ?? null,
-        enriched.profileId ?? null
+        enriched.friendCode ?? deviceUserCodeRef.current,
+        enriched.profileId ?? deviceProfileIdRef.current
       ).catch(() => {}),
     ]);
 
     setIsOnboardingOpen(false);
   };
 
+  const handleCompleteWelcomeName = async (enteredName: string) => {
+    const cleanName = saveDisplayName(enteredName);
+    const code = deviceUserCodeRef.current || getOrCreateDeviceUserCode();
+    setDisplayName(cleanName);
+    displayNameRef.current = cleanName;
+    setIsWelcomeNameOpen(false);
+
+    const activeInvite = memberProfileRef.current?.inviteCode || DEFAULT_INVITE_CODE;
+    const joined = await joinSquadInSupabase({
+      userName: cleanName,
+      inviteCode: activeInvite,
+      profileId: deviceProfileIdRef.current,
+      friendCode: code,
+    }).catch(() => ({ profile: undefined }));
+
+    if (joined.profile) {
+      await handleOnboardingComplete(joined.profile);
+    } else {
+      const updatedProf = await updateUserProfileAndMemberName({
+        profileId: deviceProfileIdRef.current,
+        friendCode: code,
+        displayName: cleanName,
+      }).catch(() => null);
+      if (updatedProf) {
+        saveDeviceProfileId(updatedProf.id);
+        setDeviceProfileId(updatedProf.id);
+        deviceProfileIdRef.current = updatedProf.id;
+      }
+    }
+
+    const pending = pendingDeepLinkRef.current;
+    pendingDeepLinkRef.current = null;
+    if (pending === "join") {
+      setIsOnboardingOpen(true);
+    } else if (pending === "friend") {
+      setIsFriendsOpen(true);
+    }
+  };
+
+  const handleUpdateDisplayName = async (nextName: string) => {
+    const cleanName = saveDisplayName(nextName);
+    if (!cleanName) return;
+
+    setDisplayName(cleanName);
+    displayNameRef.current = cleanName;
+
+    const code =
+      memberProfileRef.current?.friendCode ||
+      deviceUserCodeRef.current ||
+      getOrCreateDeviceUserCode();
+    const profId =
+      memberProfileRef.current?.profileId ?? deviceProfileIdRef.current;
+
+    if (memberProfileRef.current) {
+      const updatedLocal: MemberProfile = {
+        ...memberProfileRef.current,
+        userName: cleanName,
+        friendCode: code,
+      };
+      memberProfileRef.current = updatedLocal;
+      setMemberProfile(updatedLocal);
+      try {
+        window.localStorage.setItem(
+          STORAGE_KEYS.memberProfile,
+          JSON.stringify(updatedLocal)
+        );
+      } catch {
+        // ignore
+      }
+    }
+
+    setSquadMembers((prev) =>
+      prev.map((m) =>
+        m.id === currentMemberIdRef.current
+          ? { ...m, name: cleanName, initials: makeInitials(cleanName) }
+          : m
+      )
+    );
+
+    const updatedProf = await updateUserProfileAndMemberName({
+      profileId: profId,
+      friendCode: code,
+      displayName: cleanName,
+      groupId,
+      memberId: currentMemberIdRef.current,
+    }).catch(() => null);
+
+    if (updatedProf) {
+      saveDeviceProfileId(updatedProf.id);
+      setDeviceProfileId(updatedProf.id);
+      deviceProfileIdRef.current = updatedProf.id;
+    }
+  };
+
   const handleSendFriendRequest = async (
     query: string
   ): Promise<{ ok: boolean; message: string }> => {
-    const activeProfileId = memberProfile?.profileId;
+    const activeProfileId =
+      memberProfile?.profileId ?? deviceProfileIdRef.current;
     if (!activeProfileId) {
       return {
         ok: false,
-        message: "Join or create a squad first to activate your Friend Code.",
+        message: "Connecting your profile to Supabase — please retry in a moment.",
       };
     }
 
@@ -1190,7 +1358,8 @@ export function JamaahSyncApp() {
         ? crypto.randomUUID()
         : `c-${Date.now()}`;
 
-    const senderName = memberProfile?.userName ?? "Adil";
+    const senderName =
+      memberProfile?.userName || displayNameRef.current || "Member";
     const senderInitials = makeInitials(senderName);
 
     const newMsg: ChatMessage = {
@@ -1223,7 +1392,8 @@ export function JamaahSyncApp() {
   };
 
   const handleNudgeGroup = (prayerName: PrayerName, pendingCount: number) => {
-    const senderName = memberProfile?.userName ?? "Adil";
+    const senderName =
+      memberProfile?.userName || displayNameRef.current || "Member";
     const pingText = `🔔 ${senderName} nudged pending members for ${prayerName} Jama'ah`;
 
     handleSendMessage(pingText);
@@ -1276,7 +1446,9 @@ export function JamaahSyncApp() {
   ).length;
 
   const displayFriendCode =
-    memberProfile?.friendCode ?? "ADIL-4821";
+    memberProfile?.friendCode || deviceUserCode;
+  const activeDisplayName =
+    memberProfile?.userName || displayName || "Member";
 
   return (
     <div className="min-h-screen w-full max-w-[390px] mx-auto bg-surface flex flex-col relative">
@@ -1347,6 +1519,7 @@ export function JamaahSyncApp() {
           onSelectPollChoice={handleSelectPollChoice}
           squadMembers={squadMembers}
           currentMemberId={currentMemberId}
+          displayName={displayName}
           showIosInstallTip={showIosInstallTip}
           onDismissIosTip={handleDismissIosTip}
           pendingFriendCount={pendingFriendCount}
@@ -1398,13 +1571,24 @@ export function JamaahSyncApp() {
 
       <BottomNav activeTab={activeTab} onSelectTab={setActiveTab} />
 
+      {/* First-Time Display Name Setup Modal */}
+      {isWelcomeNameOpen && (
+        <WelcomeNameModal
+          deviceUserCode={deviceUserCode}
+          initialName={displayName ?? ""}
+          onContinue={handleCompleteWelcomeName}
+        />
+      )}
+
       {/* First-Time Onboarding & Squad Switcher Sheet */}
       {isOnboardingOpen && (
         <SquadOnboardingSheet
           currentProfile={memberProfile}
+          deviceUserCode={deviceUserCode}
+          displayName={displayName}
           defaultMasjidId={null}
           initialInviteCode={initialJoinCode}
-          canDismiss={Boolean(memberProfile)}
+          canDismiss={true}
           onComplete={handleOnboardingComplete}
           onClose={() => {
             setIsOnboardingOpen(false);
@@ -1454,7 +1638,7 @@ export function JamaahSyncApp() {
       {isFriendsOpen && (
         <FriendsSheet
           squadName={squadName}
-          myUserName={memberProfile?.userName ?? "Adil"}
+          myUserName={activeDisplayName}
           myFriendCode={displayFriendCode}
           initialFriendCode={initialFriendCode}
           friendships={friendships}
@@ -1462,6 +1646,7 @@ export function JamaahSyncApp() {
           onSendRequest={handleSendFriendRequest}
           onRespondRequest={handleRespondFriendRequest}
           onAddFriendToSquad={handleAddFriendToSquad}
+          onUpdateDisplayName={handleUpdateDisplayName}
           onClose={() => {
             setIsFriendsOpen(false);
             setInitialFriendCode("");

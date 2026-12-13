@@ -10,6 +10,8 @@ import type { MemberProfile } from "@/lib/types";
 
 interface SquadOnboardingSheetProps {
   currentProfile: MemberProfile | null;
+  deviceUserCode?: string;
+  displayName?: string | null;
   defaultMasjidId?: string | null;
   initialInviteCode?: string;
   canDismiss: boolean;
@@ -21,6 +23,8 @@ type OnboardingTab = "join" | "create";
 
 export function SquadOnboardingSheet({
   currentProfile,
+  deviceUserCode,
+  displayName,
   defaultMasjidId,
   initialInviteCode = "",
   canDismiss,
@@ -29,7 +33,7 @@ export function SquadOnboardingSheet({
 }: SquadOnboardingSheetProps) {
   const [tab, setTab] = useState<OnboardingTab>("join");
   const [userName, setUserName] = useState<string>(
-    currentProfile?.userName ?? ""
+    currentProfile?.userName || displayName || ""
   );
   const [inviteCode, setInviteCode] = useState<string>(initialInviteCode);
   const [squadName, setSquadName] = useState<string>("");
@@ -62,6 +66,8 @@ export function SquadOnboardingSheet({
     const res = await joinSquadInSupabase({
       userName,
       inviteCode,
+      profileId: currentProfile?.profileId,
+      friendCode: deviceUserCode || currentProfile?.friendCode,
     });
 
     if (res.error || !res.profile) {
@@ -81,6 +87,8 @@ export function SquadOnboardingSheet({
       userName,
       squadName,
       defaultMasjidId,
+      profileId: currentProfile?.profileId,
+      friendCode: deviceUserCode || currentProfile?.friendCode,
     });
     setIsSubmitting(false);
 
@@ -94,17 +102,23 @@ export function SquadOnboardingSheet({
   const handleDemoContinue = async () => {
     setError(null);
     setIsSubmitting(true);
+    const activeName =
+      userName.trim() || currentProfile?.userName || displayName || "Member";
     const res = await joinSquadInSupabase({
-      userName: "Adil",
+      userName: activeName,
       inviteCode: "FAJR42",
+      profileId: currentProfile?.profileId,
+      friendCode: deviceUserCode || currentProfile?.friendCode,
     });
 
     if (res.profile) {
       await onComplete(res.profile);
     } else {
       await onComplete({
-        memberId: "m-adil",
-        userName: "Adil",
+        profileId: currentProfile?.profileId,
+        friendCode: deviceUserCode || currentProfile?.friendCode,
+        memberId: "m-local",
+        userName: activeName,
         groupId: "local-demo",
         inviteCode: "FAJR42",
         groupName: "Hostel Squad",
@@ -285,7 +299,7 @@ export function SquadOnboardingSheet({
                       type="text"
                       value={userName}
                       onChange={(e) => setUserName(e.target.value)}
-                      placeholder="e.g., Adil"
+                      placeholder="e.g., Your name"
                       className="min-h-[44px] px-3.5 py-2 rounded-md bg-surface-container-low border border-outline text-body-md text-on-surface placeholder:text-on-surface-muted focus:border-primary focus:outline-none"
                     />
                   </label>

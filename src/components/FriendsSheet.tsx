@@ -25,6 +25,7 @@ interface FriendsSheetProps {
   onAddFriendToSquad: (
     friend: UserProfileRecord
   ) => Promise<{ ok: boolean; message: string }>;
+  onUpdateDisplayName?: (nextName: string) => Promise<void> | void;
   onClose: () => void;
 }
 
@@ -38,6 +39,7 @@ export function FriendsSheet({
   onSendRequest,
   onRespondRequest,
   onAddFriendToSquad,
+  onUpdateDisplayName,
   onClose,
 }: FriendsSheetProps) {
   const [query, setQuery] = useState(initialFriendCode);
@@ -48,6 +50,19 @@ export function FriendsSheet({
   } | null>(null);
   const [copied, setCopied] = useState(false);
   const [addingFriendId, setAddingFriendId] = useState<string | null>(null);
+  const [isEditingName, setIsEditingName] = useState(false);
+  const [draftName, setDraftName] = useState(myUserName);
+  const [isSavingName, setIsSavingName] = useState(false);
+
+  const handleSaveName = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = draftName.trim();
+    if (!trimmed || !onUpdateDisplayName) return;
+    setIsSavingName(true);
+    await onUpdateDisplayName(trimmed);
+    setIsSavingName(false);
+    setIsEditingName(false);
+  };
 
   const incomingPending = friendships.filter(
     (f) => f.direction === "incoming" && f.status === "pending"
@@ -149,27 +164,74 @@ export function FriendsSheet({
         </div>
 
         <div className="px-page-margin py-4 flex flex-col gap-gutter-lg">
-          {/* 1. My Friend Code Card */}
-          <div className="rounded-lg bg-surface-container-low border border-outline p-3.5 flex items-center justify-between gap-gutter-sm">
-            <div className="min-w-0">
-              <p className="font-label text-label-sm text-on-surface-muted uppercase tracking-wider">
-                My Friend Code • {myUserName}
-              </p>
-              <p className="font-mono text-headline-md text-primary tracking-wider truncate">
-                {myFriendCode}
-              </p>
+          {/* 1. My Friend Code Card + Editable Display Name */}
+          <div className="rounded-lg bg-surface-container-low border border-outline p-3.5 flex flex-col gap-gutter-sm">
+            <div className="flex items-center justify-between gap-gutter-sm">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <p className="font-label text-label-sm text-on-surface-muted uppercase tracking-wider truncate">
+                    My Friend Code • {myUserName || "Member"}
+                  </p>
+                  {onUpdateDisplayName && !isEditingName && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDraftName(myUserName);
+                        setIsEditingName(true);
+                      }}
+                      aria-label="Edit display name"
+                      className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-surface-container border border-outline text-[11px] font-label text-on-surface-muted hover:text-on-surface"
+                    >
+                      <AppIcon name="edit" className="w-3 h-3" />
+                      <span>Edit</span>
+                    </button>
+                  )}
+                </div>
+                <p className="font-mono text-headline-md text-primary tracking-wider truncate">
+                  {myFriendCode || "Generating..."}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={!myFriendCode}
+                onClick={handleCopyCode}
+                className="shrink-0 inline-flex items-center gap-1.5 min-h-[40px] px-3 py-2 rounded-md bg-primary-container border border-primary/40 text-on-primary-container font-label text-label-sm transition-colors hover:bg-primary/20 disabled:opacity-50"
+              >
+                <AppIcon
+                  name={copied ? "check" : "content_copy"}
+                  className="w-4 h-4"
+                />
+                <span>{copied ? "Copied" : "Copy Friend Code"}</span>
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={handleCopyCode}
-              className="shrink-0 inline-flex items-center gap-1.5 min-h-[40px] px-3 py-2 rounded-md bg-primary-container border border-primary/40 text-on-primary-container font-label text-label-sm transition-colors hover:bg-primary/20"
-            >
-              <AppIcon
-                name={copied ? "check" : "content_copy"}
-                className="w-4 h-4"
-              />
-              <span>{copied ? "Copied" : "Copy Friend Code"}</span>
-            </button>
+
+            {isEditingName && (
+              <form onSubmit={handleSaveName} className="flex items-center gap-1.5 pt-1 border-t border-outline">
+                <input
+                  type="text"
+                  value={draftName}
+                  onChange={(e) => setDraftName(e.target.value)}
+                  placeholder="Your display name"
+                  aria-label="Edit display name input"
+                  maxLength={32}
+                  className="flex-1 min-w-0 min-h-[38px] px-2.5 py-1 rounded-md bg-surface-container border border-outline text-body-sm text-on-surface focus:border-primary focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={isSavingName || !draftName.trim()}
+                  className="shrink-0 min-h-[38px] px-3 py-1 rounded-md bg-secondary text-on-secondary font-label text-label-sm disabled:opacity-60"
+                >
+                  {isSavingName ? "Saving..." : "Save"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsEditingName(false)}
+                  className="shrink-0 min-h-[38px] px-2.5 py-1 rounded-md bg-surface-container border border-outline text-on-surface-muted font-label text-label-sm"
+                >
+                  Cancel
+                </button>
+              </form>
+            )}
           </div>
 
           {/* 2. Add Friend Input */}

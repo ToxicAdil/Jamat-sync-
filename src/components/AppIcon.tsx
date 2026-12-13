@@ -34,7 +34,8 @@ export type IconName =
   | "wb_shade"
   | "flag"
   | "person_add"
-  | "notifications_off";
+  | "notifications_off"
+  | "edit";
 
 interface AppIconProps {
   name: IconName;
@@ -308,6 +309,13 @@ export function AppIcon({ name, className = "w-4 h-4" }: AppIconProps) {
           <path d="M6.2 6.2A6 6 0 0 0 6 8c0 7-3 8-3 8h13" />
           <path d="M10.3 20a2 2 0 0 0 3.4 0" />
           <path d="M2 2l20 20" />
+        </svg>
+      );
+    case "edit":
+      return (
+        <svg {...common}>
+          <path d="M12 20h9" />
+          <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
         </svg>
       );
   }

@@ -3,6 +3,7 @@ import {
   type RealtimeChannel,
   type SupabaseClient,
 } from "@supabase/supabase-js";
+import { generateCryptoUserCode } from "@/lib/device-profile";
 import type {
   ChatMessage,
   FriendshipItem,
@@ -66,24 +67,27 @@ export function makeInitials(name: string): string {
   return (parts[0][0] + parts[1][0]).toUpperCase();
 }
 
-export function generateFriendCode(userName: string): string {
-  const prefix =
-    userName
-      .trim()
-      .toUpperCase()
-      .replace(/[^A-Z0-9]/g, "")
-      .slice(0, 6) || "USER";
-  const digits = Math.floor(1000 + Math.random() * 9000);
-  return `${prefix}-${digits}`;
+export function generateFriendCode(_userName?: string): string {
+  return generateCryptoUserCode();
 }
 
 export async function ensureUserProfile(params: {
-  userName: string;
-  profileId?: string;
-  friendCode?: string;
+  userName?: string | null;
+  profileId?: string | null;
+  friendCode?: string | null;
 }): Promise<UserProfileRecord | null> {
   const supabase = getSupabaseClient();
   if (!supabase) return null;
+
+  const cleanInputName = params.userName?.trim() || "";
+  const cleanFriendCode = params.friendCode?.trim().toUpperCase() || "";
+
+  let existing: {
+    id: string;
+    user_name: string;
+    friend_code: string;
+    avatar_initials: string | null;
+  } | null = null;
 
   if (params.profileId && isUuid(params.profileId)) {
     const { data } = await supabase
@@ -91,47 +95,64 @@ export async function ensureUserProfile(params: {
       .select("id, user_name, friend_code, avatar_initials")
       .eq("id", params.profileId)
       .maybeSingle();
-    if (data) {
-      return {
-        id: data.id,
-        userName: data.user_name,
-        friendCode: data.friend_code,
-        avatarInitials:
-          data.avatar_initials ?? makeInitials(data.user_name),
-      };
-    }
+    if (data) existing = data;
   }
 
-  const cleanName = params.userName.trim() || "Adil";
-  const { data: byName } = await supabase
-    .from("user_profiles")
-    .select("id, user_name, friend_code, avatar_initials")
-    .ilike("user_name", cleanName)
-    .order("created_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
+  if (!existing && cleanFriendCode) {
+    const { data } = await supabase
+      .from("user_profiles")
+      .select("id, user_name, friend_code, avatar_initials")
+      .eq("friend_code", cleanFriendCode)
+      .maybeSingle();
+    if (data) existing = data;
+  }
 
-  if (byName) {
+  if (existing) {
+    const shouldUpdateName =
+      Boolean(cleanInputName) &&
+      cleanInputName !== "Member" &&
+      existing.user_name !== cleanInputName;
+
+    if (shouldUpdateName) {
+      const nextInitials = makeInitials(cleanInputName);
+      await supabase
+        .from("user_profiles")
+        .update({
+          user_name: cleanInputName,
+          avatar_initials: nextInitials,
+        })
+        .eq("id", existing.id);
+
+      return {
+        id: existing.id,
+        userName: cleanInputName,
+        friendCode: existing.friend_code,
+        avatarInitials: nextInitials,
+      };
+    }
+
     return {
-      id: byName.id,
-      userName: byName.user_name,
-      friendCode: byName.friend_code,
-      avatarInitials: byName.avatar_initials ?? makeInitials(byName.user_name),
+      id: existing.id,
+      userName: existing.user_name,
+      friendCode: existing.friend_code,
+      avatarInitials:
+        existing.avatar_initials ?? makeInitials(existing.user_name),
     };
   }
 
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  const insertName = cleanInputName || "Member";
+  for (let attempt = 0; attempt < 4; attempt += 1) {
     const code =
-      attempt === 0 && params.friendCode
-        ? params.friendCode.trim().toUpperCase()
-        : generateFriendCode(cleanName);
+      attempt === 0 && cleanFriendCode
+        ? cleanFriendCode
+        : generateCryptoUserCode();
 
     const { data: inserted, error } = await supabase
       .from("user_profiles")
       .insert({
-        user_name: cleanName,
+        user_name: insertName,
         friend_code: code,
-        avatar_initials: makeInitials(cleanName),
+        avatar_initials: makeInitials(insertName),
       })
       .select("id, user_name, friend_code, avatar_initials")
       .single();
@@ -148,6 +169,43 @@ export async function ensureUserProfile(params: {
   }
 
   return null;
+}
+
+export async function updateUserProfileAndMemberName(params: {
+  profileId?: string | null;
+  friendCode?: string | null;
+  displayName: string;
+  groupId?: string | null;
+  memberId?: string | null;
+}): Promise<UserProfileRecord | null> {
+  const cleanName = params.displayName.trim();
+  if (!cleanName) return null;
+
+  const profile = await ensureUserProfile({
+    userName: cleanName,
+    profileId: params.profileId,
+    friendCode: params.friendCode,
+  });
+
+  const supabase = getSupabaseClient();
+  if (
+    supabase &&
+    params.groupId &&
+    isUuid(params.groupId) &&
+    params.memberId &&
+    isUuid(params.memberId)
+  ) {
+    await supabase
+      .from("group_members")
+      .update({
+        user_name: cleanName,
+        avatar_initials: makeInitials(cleanName),
+      })
+      .eq("id", params.memberId)
+      .eq("group_id", params.groupId);
+  }
+
+  return profile;
 }
 
 function formatRelativeLabel(isoString?: string | null, prefix = "Updated"): string {
@@ -576,6 +634,8 @@ export async function fetchSquadBootstrap(
 export async function joinSquadInSupabase(params: {
   userName: string;
   inviteCode: string;
+  profileId?: string | null;
+  friendCode?: string | null;
 }): Promise<{ profile?: MemberProfile; error?: string }> {
   const supabase = getSupabaseClient();
   const cleanName = params.userName.trim();
@@ -628,11 +688,13 @@ export async function joinSquadInSupabase(params: {
   if (matched) {
     const profileRecord = await ensureUserProfile({
       userName: matched.user_name,
+      profileId: params.profileId,
+      friendCode: params.friendCode,
     });
     return {
       profile: {
         profileId: profileRecord?.id,
-        friendCode: profileRecord?.friendCode,
+        friendCode: profileRecord?.friendCode ?? params.friendCode ?? undefined,
         memberId: matched.id,
         userName: matched.user_name,
         groupId: groupRow.id,
@@ -659,12 +721,14 @@ export async function joinSquadInSupabase(params: {
 
   const profileRecord = await ensureUserProfile({
     userName: inserted.user_name,
+    profileId: params.profileId,
+    friendCode: params.friendCode,
   });
 
   return {
     profile: {
       profileId: profileRecord?.id,
-      friendCode: profileRecord?.friendCode,
+      friendCode: profileRecord?.friendCode ?? params.friendCode ?? undefined,
       memberId: inserted.id,
       userName: inserted.user_name,
       groupId: groupRow.id,
@@ -678,6 +742,8 @@ export async function createSquadInSupabase(params: {
   userName: string;
   squadName: string;
   defaultMasjidId?: string | null;
+  profileId?: string | null;
+  friendCode?: string | null;
 }): Promise<{ profile?: MemberProfile; error?: string }> {
   const supabase = getSupabaseClient();
   const cleanUser = params.userName.trim();
@@ -739,12 +805,14 @@ export async function createSquadInSupabase(params: {
 
   const profileRecord = await ensureUserProfile({
     userName: memberRow.user_name,
+    profileId: params.profileId,
+    friendCode: params.friendCode,
   });
 
   return {
     profile: {
       profileId: profileRecord?.id,
-      friendCode: profileRecord?.friendCode,
+      friendCode: profileRecord?.friendCode ?? params.friendCode ?? undefined,
       memberId: memberRow.id,
       userName: memberRow.user_name,
       groupId: createdGroup.id,

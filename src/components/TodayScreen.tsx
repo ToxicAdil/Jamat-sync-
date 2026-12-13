@@ -42,6 +42,7 @@ interface TodayScreenProps {
   onSelectPollChoice: (choice: PollChoice, prayerName?: PrayerName) => void;
   squadMembers: SquadMember[];
   currentMemberId?: string;
+  displayName?: string | null;
   showIosInstallTip?: boolean;
   onDismissIosTip?: () => void;
   pendingFriendCount?: number;
@@ -82,7 +83,8 @@ export function TodayScreen({
   myChoice,
   onSelectPollChoice,
   squadMembers,
-  currentMemberId = "m-adil",
+  currentMemberId = "",
+  displayName,
   showIosInstallTip = false,
   onDismissIosTip,
   pendingFriendCount = 0,
@@ -179,7 +181,7 @@ export function TodayScreen({
       ? [
           {
             id: currentMemberId,
-            name: selfMember?.name ?? "Adil",
+            name: selfMember?.name ?? (displayName || "You"),
             initials: selfMember?.initials ?? "A",
             tone: "secondary" as const,
           },
