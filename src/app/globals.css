@@ -1,0 +1,249 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   Jama'ah Sync — 4-Theme Instant CSS Variable System
+   Mandatory Default: Midnight Emerald (data-theme="emerald")
+   ========================================================================== */
+
+:root,
+html[data-theme="emerald"] {
+  color-scheme: dark;
+  --color-primary: #F59E0B;
+  --color-on-primary: #091512;
+  --color-primary-container: #2A1700;
+  --color-on-primary-container: #FFB95F;
+  --color-secondary: #10B981;
+  --color-on-secondary: #091512;
+  --color-secondary-container: #003824;
+  --color-on-secondary-container: #6FFBBE;
+  --color-error: #DE3730;
+  --color-on-error: #070707;
+  --color-error-container: #410002;
+  --color-on-error-container: #FFDAD6;
+  --color-surface: #091512;
+  --color-on-surface: #F8FAFC;
+  --color-on-surface-muted: #94A3B8;
+  --color-surface-container-low: #0D1C18;
+  --color-surface-container: #11221D;
+  --color-surface-container-high: #162B25;
+  --color-surface-container-highest: #1E352F;
+  --color-outline: #1E352F;
+  --color-outline-variant: #27332F;
+}
+
+html[data-theme="parchment"] {
+  color-scheme: light;
+  --color-primary: #D97706;
+  --color-on-primary: #FFFFFF;
+  --color-primary-container: #FEF3C7;
+  --color-on-primary-container: #92400E;
+  --color-secondary: #059669;
+  --color-on-secondary: #FFFFFF;
+  --color-secondary-container: #D1FAE5;
+  --color-on-secondary-container: #065F46;
+  --color-error: #DC2626;
+  --color-on-error: #FFFFFF;
+  --color-error-container: #FEE2E2;
+  --color-on-error-container: #991B1B;
+  --color-surface: #FAF7F2;
+  --color-on-surface: #18181B;
+  --color-on-surface-muted: #57534E;
+  --color-surface-container-low: #F4EFE6;
+  --color-surface-container: #EDE6D8;
+  --color-surface-container-high: #E4DBC9;
+  --color-surface-container-highest: #D8CDB8;
+  --color-outline: #D7CBB5;
+  --color-outline-variant: #C4B69D;
+}
+
+html[data-theme="madinah"] {
+  color-scheme: dark;
+  --color-primary: #F59E0B;
+  --color-on-primary: #07111E;
+  --color-primary-container: #291A04;
+  --color-on-primary-container: #FCD34D;
+  --color-secondary: #14B8A6;
+  --color-on-secondary: #07111E;
+  --color-secondary-container: #042F2E;
+  --color-on-secondary-container: #5EEAD4;
+  --color-error: #EF4444;
+  --color-on-error: #07111E;
+  --color-error-container: #450A0A;
+  --color-on-error-container: #FECACA;
+  --color-surface: #07111E;
+  --color-on-surface: #F8FAFC;
+  --color-on-surface-muted: #94A3B8;
+  --color-surface-container-low: #0B1726;
+  --color-surface-container: #0F1E31;
+  --color-surface-container-high: #162941;
+  --color-surface-container-highest: #1D3552;
+  --color-outline: #1D334E;
+  --color-outline-variant: #264162;
+}
+
+html[data-theme="kiswah"] {
+  color-scheme: dark;
+  --color-primary: #EAB308;
+  --color-on-primary: #09090B;
+  --color-primary-container: #272004;
+  --color-on-primary-container: #FDE047;
+  --color-secondary: #10B981;
+  --color-on-secondary: #09090B;
+  --color-secondary-container: #022C22;
+  --color-on-secondary-container: #6EE7B7;
+  --color-error: #EF4444;
+  --color-on-error: #09090B;
+  --color-error-container: #450A0A;
+  --color-on-error-container: #FECACA;
+  --color-surface: #09090B;
+  --color-on-surface: #FAFAFA;
+  --color-on-surface-muted: #A1A1AA;
+  --color-surface-container-low: #0F0F13;
+  --color-surface-container: #141419;
+  --color-surface-container-high: #1C1C22;
+  --color-surface-container-highest: #26262E;
+  --color-outline: #27272E;
+  --color-outline-variant: #33333D;
+}
+
+@theme inline {
+  --color-primary: var(--color-primary);
+  --color-on-primary: var(--color-on-primary);
+  --color-primary-container: var(--color-primary-container);
+  --color-on-primary-container: var(--color-on-primary-container);
+  --color-secondary: var(--color-secondary);
+  --color-on-secondary: var(--color-on-secondary);
+  --color-secondary-container: var(--color-secondary-container);
+  --color-on-secondary-container: var(--color-on-secondary-container);
+  --color-error: var(--color-error);
+  --color-on-error: var(--color-on-error);
+  --color-error-container: var(--color-error-container);
+  --color-on-error-container: var(--color-on-error-container);
+  --color-surface: var(--color-surface);
+  --color-on-surface: var(--color-on-surface);
+  --color-on-surface-muted: var(--color-on-surface-muted);
+  --color-surface-container-low: var(--color-surface-container-low);
+  --color-surface-container: var(--color-surface-container);
+  --color-surface-container-high: var(--color-surface-container-high);
+  --color-surface-container-highest: var(--color-surface-container-highest);
+  --color-outline: var(--color-outline);
+  --color-outline-variant: var(--color-outline-variant);
+
+  --radius-sm: 6px;
+  --radius-DEFAULT: 10px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-full: 9999px;
+
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 12px;
+  --spacing-gutter-lg: 16px;
+  --spacing-gutter-xl: 24px;
+  --spacing-section: 24px;
+  --spacing-page-margin: 16px;
+
+  --font-display: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-headline: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-title: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-body: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-label: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-spline-mono), ui-monospace, monospace;
+  --font-arabic: var(--font-noto-arabic), "Noto Naskh Arabic", serif;
+
+  --text-display-lg: 44px;
+  --text-display-lg--line-height: 48px;
+  --text-display-lg--letter-spacing: -1px;
+  --text-display-lg--font-weight: 700;
+
+  --text-display-lg-mobile: 32px;
+  --text-display-lg-mobile--line-height: 36px;
+  --text-display-lg-mobile--letter-spacing: -0.75px;
+  --text-display-lg-mobile--font-weight: 700;
+
+  --text-headline-lg: 24px;
+  --text-headline-lg--line-height: 32px;
+  --text-headline-lg--letter-spacing: -0.25px;
+  --text-headline-lg--font-weight: 700;
+
+  --text-headline-md: 20px;
+  --text-headline-md--line-height: 28px;
+  --text-headline-md--letter-spacing: -0.15px;
+  --text-headline-md--font-weight: 600;
+
+  --text-title-lg: 18px;
+  --text-title-lg--line-height: 24px;
+  --text-title-lg--letter-spacing: 0px;
+  --text-title-lg--font-weight: 600;
+
+  --text-title-md: 16px;
+  --text-title-md--line-height: 22px;
+  --text-title-md--letter-spacing: 0px;
+  --text-title-md--font-weight: 600;
+
+  --text-body-lg: 16px;
+  --text-body-lg--line-height: 24px;
+  --text-body-lg--letter-spacing: 0px;
+  --text-body-lg--font-weight: 400;
+
+  --text-body-md: 14px;
+  --text-body-md--line-height: 20px;
+  --text-body-md--letter-spacing: 0px;
+  --text-body-md--font-weight: 400;
+
+  --text-body-sm: 12px;
+  --text-body-sm--line-height: 16px;
+  --text-body-sm--letter-spacing: 0.1px;
+  --text-body-sm--font-weight: 400;
+
+  --text-label-lg: 14px;
+  --text-label-lg--line-height: 20px;
+  --text-label-lg--letter-spacing: 0.1px;
+  --text-label-lg--font-weight: 600;
+
+  --text-label-md: 12px;
+  --text-label-md--line-height: 16px;
+  --text-label-md--letter-spacing: 0.25px;
+  --text-label-md--font-weight: 600;
+
+  --text-label-sm: 11px;
+  --text-label-sm--line-height: 14px;
+  --text-label-sm--letter-spacing: 0.5px;
+  --text-label-sm--font-weight: 600;
+
+  --text-mono-sm: 12px;
+  --text-mono-sm--line-height: 16px;
+  --text-mono-sm--letter-spacing: 0.25px;
+  --text-mono-sm--font-weight: 500;
+
+  --duration-state-change: 120ms;
+  --duration-surface-enter: 220ms;
+  --duration-surface-exit: 150ms;
+  --ease-state-change: ease-out;
+  --ease-surface-enter: cubic-bezier(0.2, 0, 0, 1);
+  --ease-surface-exit: cubic-bezier(0.3, 0, 1, 1);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.stitch-gradient-card {
+  background:
+    linear-gradient(var(--color-surface-container), var(--color-surface-container)) padding-box,
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--color-secondary) 65%, transparent),
+      color-mix(in srgb, var(--color-primary) 65%, transparent)
+    ) border-box;
+}
+
+.stitch-adhan-glow {
+  box-shadow: 0 0 14px color-mix(in srgb, var(--color-primary) 24%, transparent);
+}
