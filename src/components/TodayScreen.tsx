@@ -50,6 +50,7 @@ interface TodayScreenProps {
   onOpenFriends: () => void;
   onOpenSquadSheet: () => void;
   onOpenChat: () => void;
+  onOpenGroupComms: (initialTab: "chat" | "call") => void;
   onOpenMasjids: () => void;
 }
 
@@ -92,6 +93,7 @@ export function TodayScreen({
   onOpenFriends,
   onOpenSquadSheet,
   onOpenChat,
+  onOpenGroupComms,
   onOpenMasjids,
 }: TodayScreenProps) {
   const [nudgeCooldown, setNudgeCooldown] = useState<number>(0);
@@ -393,30 +395,41 @@ export function TodayScreen({
             </div>
 
             {/* Action row */}
-            <footer className="flex items-center gap-gutter-sm pt-1">
+            <footer className="flex items-center gap-1.5 pt-1">
               <button
                 type="button"
                 onClick={handleNudgeTap}
                 disabled={nudgeCooldown > 0}
-                className={`flex-1 inline-flex items-center justify-center gap-gutter-xs min-h-[44px] px-3 py-2.5 rounded-md bg-primary text-on-primary font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-on-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.98] ${
+                className={`flex-1 min-w-0 inline-flex items-center justify-center gap-1 min-h-[44px] px-2.5 py-2 rounded-md bg-primary text-on-primary font-label text-label-sm transition-colors duration-state-change ease-state-change hover:bg-on-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.98] ${
                   nudgeCooldown > 0 ? "opacity-80" : ""
                 }`}
               >
                 <AppIcon name="notifications_active" className="w-4 h-4" />
-                <span className="whitespace-nowrap">
+                <span className="truncate">
                   {nudgeCooldown > 0
-                    ? `Nudged! (${nudgeCooldown}s)`
-                    : `Nudge Group (${pendingCount} pending)`}
+                    ? `Nudged (${nudgeCooldown}s)`
+                    : `Nudge (${pendingCount} pending)`}
                 </span>
               </button>
 
               <button
                 type="button"
-                onClick={onOpenChat}
-                className="shrink-0 inline-flex items-center justify-center gap-gutter-xs min-h-[44px] px-3 py-2.5 rounded-md bg-surface-container-high border border-outline text-on-surface font-label text-label-md transition-colors duration-state-change ease-state-change hover:bg-surface-container-highest focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.98]"
+                onClick={() => onOpenGroupComms("chat")}
+                aria-label={`Open ${squadName} chat`}
+                className="shrink-0 inline-flex items-center justify-center gap-1 min-h-[44px] px-2.5 py-2 rounded-md bg-surface-container-high border border-outline text-on-surface font-label text-label-sm transition-colors duration-state-change ease-state-change hover:bg-surface-container-highest focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.98]"
               >
-                <AppIcon name="chat_bubble_outline" className="w-4 h-4 text-on-surface-muted" />
-                <span className="whitespace-nowrap">Quick Chat</span>
+                <AppIcon name="chat_bubble_outline" className="w-4 h-4 text-secondary" />
+                <span>Chat</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onOpenGroupComms("call")}
+                aria-label={`Start ${squadName} voice call`}
+                className="shrink-0 inline-flex items-center justify-center gap-1 min-h-[44px] px-2.5 py-2 rounded-md bg-secondary-container border border-secondary/50 text-on-secondary-container font-label text-label-sm transition-colors duration-state-change ease-state-change hover:bg-secondary hover:text-on-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary active:scale-[0.98]"
+              >
+                <AppIcon name="phone" className="w-4 h-4" />
+                <span>Call</span>
               </button>
             </footer>
           </article>

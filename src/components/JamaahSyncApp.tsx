@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { AddMasjidSheet } from "@/components/AddMasjidSheet";
+import type { CommsTarget, IncomingCallEvent } from "@/lib/comms-signaling";
 import { AppIcon } from "@/components/AppIcon";
 import { BottomNav } from "@/components/BottomNav";
 import { FriendsSheet } from "@/components/FriendsSheet";
@@ -92,6 +94,14 @@ import type {
   ThemeId,
   UserProfileRecord,
 } from "@/lib/types";
+
+const FriendCommsDrawer = dynamic(
+  () =>
+    import("@/components/FriendCommsDrawer").then(
+      (m) => m.FriendCommsDrawer
+    ),
+  { ssr: false }
+);
 
 const STORAGE_KEYS = {
   memberProfile: "jamaah_member_profile",
@@ -191,6 +201,12 @@ export function JamaahSyncApp() {
 
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [isFriendsOpen, setIsFriendsOpen] = useState(false);
+  const [commsDrawer, setCommsDrawer] = useState<{
+    target: CommsTarget;
+    initialTab: "chat" | "call";
+    autoAcceptCall?: IncomingCallEvent | null;
+  } | null>(null);
+  const [incomingCall, setIncomingCall] = useState<IncomingCallEvent | null>(null);
   const [friendships, setFriendships] = useState<FriendshipItem[]>([]);
   const [editingMasjid, setEditingMasjid] = useState<MasjidRecord | null>(null);
   const [isAddMasjidOpen, setIsAddMasjidOpen] = useState(false);
@@ -231,6 +247,9 @@ export function JamaahSyncApp() {
   displayNameRef.current = displayName;
 
   const pendingDeepLinkRef = useRef<"join" | "friend" | null>(null);
+
+  const commsOpenChannelRef = useRef<string | null>(null);
+  commsOpenChannelRef.current = commsDrawer?.target.channelId ?? null;
 
   const adhanAudioEnabledRef = useRef<boolean>(adhanAudioEnabled);
   adhanAudioEnabledRef.current = adhanAudioEnabled;
@@ -745,6 +764,51 @@ export function JamaahSyncApp() {
       });
     });
   }, [memberProfile?.profileId, deviceProfileId, refreshUserAndFriendMasjids]);
+
+  // Unlock Web Audio cleanly on first user interaction
+  useEffect(() => {
+    const unlockOnce = () => {
+      void import("@/lib/commsAudio").then((m) => m.unlockCommsAudio());
+    };
+    window.addEventListener("pointerdown", unlockOnce, { once: true });
+    window.addEventListener("keydown", unlockOnce, { once: true });
+    return () => {
+      window.removeEventListener("pointerdown", unlockOnce);
+      window.removeEventListener("keydown", unlockOnce);
+    };
+  }, []);
+
+  // Lazy-loaded incoming call listener (group & 1-to-1 ringing)
+  useEffect(() => {
+    const activeCode = memberProfile?.friendCode || deviceUserCode;
+    if (!groupId && !activeCode) return;
+
+    let cancelled = false;
+    let cleanup: (() => void) | undefined;
+
+    void import("@/lib/comms-signaling").then(({ subscribeIncomingCalls }) => {
+      if (cancelled) return;
+      cleanup = subscribeIncomingCalls({
+        groupId,
+        groupName: squadName,
+        userCode: activeCode,
+        onIncomingCall: (call) => {
+          if (commsOpenChannelRef.current === call.channelId) return;
+          setIncomingCall(call);
+        },
+        onCallEnded: (endedChannelId) => {
+          setIncomingCall((prev) =>
+            prev?.channelId === endedChannelId ? null : prev
+          );
+        },
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      cleanup?.();
+    };
+  }, [groupId, squadName, memberProfile?.friendCode, deviceUserCode]);
 
   // Auto-dismiss incoming nudge alert banner after 10s
   useEffect(() => {
@@ -1450,6 +1514,81 @@ export function JamaahSyncApp() {
   const activeDisplayName =
     memberProfile?.userName || displayName || "Member";
 
+  const handleOpenGroupComms = (initialTab: "chat" | "call") => {
+    void import("@/lib/commsAudio").then((m) => m.unlockCommsAudio());
+    setCommsDrawer({
+      target: {
+        type: "group",
+        channelId: `group:${groupId || inviteCode}`,
+        title: squadName,
+        subtitle: "Squad chat & voice call",
+      },
+      initialTab,
+      autoAcceptCall: null,
+    });
+  };
+
+  const handleOpenFriendComms = (
+    friend: UserProfileRecord,
+    initialTab: "chat" | "call"
+  ) => {
+    void import("@/lib/commsAudio").then((m) => m.unlockCommsAudio());
+    const myCode = (displayFriendCode || "DEVICE").trim().toUpperCase();
+    const peerCode = friend.friendCode.trim().toUpperCase();
+    const sorted = [myCode, peerCode].sort();
+    setIsFriendsOpen(false);
+    setCommsDrawer({
+      target: {
+        type: "dm",
+        channelId: `dm:${sorted[0]}_${sorted[1]}`,
+        title: friend.userName,
+        subtitle: friend.friendCode,
+        peerCode,
+      },
+      initialTab,
+      autoAcceptCall: null,
+    });
+  };
+
+  const handleAcceptIncomingCall = () => {
+    if (!incomingCall) return;
+    const call = incomingCall;
+    setIncomingCall(null);
+    void import("@/lib/commsAudio").then((m) => {
+      m.unlockCommsAudio();
+      m.stopGroupRingtone();
+    });
+    setCommsDrawer({
+      target: {
+        type: call.targetType,
+        channelId: call.channelId,
+        title:
+          call.targetType === "group" ? call.targetTitle : call.callerName,
+        subtitle:
+          call.targetType === "group"
+            ? `Incoming group call from ${call.callerName}`
+            : `Direct voice call • ${call.callerCode}`,
+        peerCode: call.targetType === "dm" ? call.callerCode : undefined,
+      },
+      initialTab: "call",
+      autoAcceptCall: call,
+    });
+  };
+
+  const handleDeclineIncomingCall = () => {
+    const call = incomingCall;
+    setIncomingCall(null);
+    void import("@/lib/commsAudio").then((m) => m.stopGroupRingtone());
+    if (call) {
+      void import("@/lib/comms-signaling").then(({ sendRingSignalToChannel }) =>
+        sendRingSignalToChannel(`ring:${call.channelId}`, "call-declined", {
+          channelId: call.channelId,
+          declinerCode: displayFriendCode,
+        })
+      );
+    }
+  };
+
   return (
     <div className="min-h-screen w-full max-w-[390px] mx-auto bg-surface flex flex-col relative">
       {/* Real-Time Nudge Alert Banner */}
@@ -1497,6 +1636,42 @@ export function JamaahSyncApp() {
         </div>
       )}
 
+      {/* Incoming Group / 1-to-1 Voice Call Banner */}
+      {incomingCall && (
+        <div
+          role="alert"
+          aria-live="assertive"
+          className="sticky top-0 z-40 mx-page-margin mt-2 rounded-lg bg-surface-container border border-secondary/70 px-3 py-2.5 flex items-center justify-between gap-gutter-sm stitch-adhan-glow"
+        >
+          <div className="min-w-0">
+            <p className="font-label text-label-md text-on-surface truncate">
+              {incomingCall.targetType === "group"
+                ? `${incomingCall.callerName} is calling the group`
+                : `${incomingCall.callerName} is calling you`}
+            </p>
+            <p className="font-body text-body-sm text-on-surface-muted truncate">
+              {incomingCall.targetTitle}
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleAcceptIncomingCall}
+              className="min-h-[36px] px-3 py-1.5 rounded-md bg-secondary text-on-secondary font-label text-label-sm hover:opacity-90"
+            >
+              Accept
+            </button>
+            <button
+              type="button"
+              onClick={handleDeclineIncomingCall}
+              className="min-h-[36px] px-2.5 py-1.5 rounded-md bg-error-container text-on-error-container font-label text-label-sm hover:opacity-90"
+            >
+              Decline
+            </button>
+          </div>
+        </div>
+      )}
+
       {activeTab === "today" && (
         <TodayScreen
           theme={theme}
@@ -1527,6 +1702,7 @@ export function JamaahSyncApp() {
           onOpenFriends={() => setIsFriendsOpen(true)}
           onOpenSquadSheet={() => setIsOnboardingOpen(true)}
           onOpenChat={() => setIsChatOpen(true)}
+          onOpenGroupComms={handleOpenGroupComms}
           onOpenMasjids={() => setActiveTab("masjids")}
         />
       )}
@@ -1647,11 +1823,24 @@ export function JamaahSyncApp() {
           onRespondRequest={handleRespondFriendRequest}
           onAddFriendToSquad={handleAddFriendToSquad}
           onUpdateDisplayName={handleUpdateDisplayName}
+          onOpenFriendComms={handleOpenFriendComms}
           onClose={() => {
             setIsFriendsOpen(false);
             setInitialFriendCode("");
             clearUrlDeepLinkParam("friend");
           }}
+        />
+      )}
+
+      {/* Lazy-Loaded 1-to-1 & Group Chat + Voice Call Drawer */}
+      {commsDrawer && (
+        <FriendCommsDrawer
+          target={commsDrawer.target}
+          initialTab={commsDrawer.initialTab}
+          currentUserCode={displayFriendCode}
+          currentUserName={activeDisplayName}
+          autoAcceptCall={commsDrawer.autoAcceptCall}
+          onClose={() => setCommsDrawer(null)}
         />
       )}
     </div>

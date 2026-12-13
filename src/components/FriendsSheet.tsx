@@ -26,6 +26,7 @@ interface FriendsSheetProps {
     friend: UserProfileRecord
   ) => Promise<{ ok: boolean; message: string }>;
   onUpdateDisplayName?: (nextName: string) => Promise<void> | void;
+  onOpenFriendComms?: (friend: UserProfileRecord, initialTab: "chat" | "call") => void;
   onClose: () => void;
 }
 
@@ -40,6 +41,7 @@ export function FriendsSheet({
   onRespondRequest,
   onAddFriendToSquad,
   onUpdateDisplayName,
+  onOpenFriendComms,
   onClose,
 }: FriendsSheetProps) {
   const [query, setQuery] = useState(initialFriendCode);
@@ -381,35 +383,60 @@ export function FriendsSheet({
                       key={item.id}
                       className="rounded-md bg-surface-container-low border border-outline px-3 py-2.5 flex items-center justify-between gap-gutter-sm"
                     >
-                      <div className="flex items-center gap-gutter-sm min-w-0">
-                        <div className="w-8 h-8 rounded-full bg-secondary-container text-on-secondary-container font-label text-label-sm flex items-center justify-center shrink-0">
-                          {item.friend.avatarInitials}
+                      <div className="flex items-center justify-between gap-gutter-sm">
+                        <div className="flex items-center gap-gutter-sm min-w-0">
+                          <div className="w-8 h-8 rounded-full bg-secondary-container text-on-secondary-container font-label text-label-sm flex items-center justify-center shrink-0">
+                            {item.friend.avatarInitials}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-title text-title-md text-on-surface truncate">
+                              {item.friend.userName}
+                            </p>
+                            <p className="font-mono text-label-sm text-on-surface-muted truncate">
+                              {item.friend.friendCode}
+                            </p>
+                          </div>
                         </div>
-                        <div className="min-w-0">
-                          <p className="font-title text-title-md text-on-surface truncate">
-                            {item.friend.userName}
-                          </p>
-                          <p className="font-mono text-label-sm text-on-surface-muted truncate">
-                            {item.friend.friendCode}
-                          </p>
-                        </div>
+
+                        {alreadyInSquad ? (
+                          <span className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-secondary-container/40 text-on-secondary-container font-label text-label-sm">
+                            <AppIcon name="check_circle" className="w-3.5 h-3.5" />
+                            <span>In Squad</span>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleAddToSquad(item.friend)}
+                            className="shrink-0 inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1 rounded-md bg-secondary text-on-secondary font-label text-label-sm hover:opacity-90 disabled:opacity-60"
+                          >
+                            <AppIcon name="add" className="w-3.5 h-3.5" />
+                            <span>{isBusy ? "Adding..." : "Add to Squad"}</span>
+                          </button>
+                        )}
                       </div>
 
-                      {alreadyInSquad ? (
-                        <span className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-secondary-container/40 text-on-secondary-container font-label text-label-sm">
-                          <AppIcon name="check_circle" className="w-3.5 h-3.5" />
-                          <span>In Squad</span>
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => void handleAddToSquad(item.friend)}
-                          className="shrink-0 inline-flex items-center gap-1 min-h-[36px] px-3 py-1.5 rounded-md bg-secondary text-on-secondary font-label text-label-sm hover:opacity-90 disabled:opacity-60"
-                        >
-                          <AppIcon name="add" className="w-3.5 h-3.5" />
-                          <span>{isBusy ? "Adding..." : "Add to Squad"}</span>
-                        </button>
+                      {onOpenFriendComms && (
+                        <div className="flex items-center gap-1.5 pt-2 mt-2 border-t border-outline">
+                          <button
+                            type="button"
+                            onClick={() => onOpenFriendComms(item.friend, "chat")}
+                            aria-label={`Chat with ${item.friend.userName}`}
+                            className="flex-1 min-h-[34px] px-2.5 py-1 rounded-md bg-surface-container border border-outline text-on-surface font-label text-label-sm inline-flex items-center justify-center gap-1 hover:bg-surface-container-high"
+                          >
+                            <AppIcon name="chat_bubble_outline" className="w-3.5 h-3.5 text-secondary" />
+                            <span>Chat</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onOpenFriendComms(item.friend, "call")}
+                            aria-label={`Call ${item.friend.userName}`}
+                            className="flex-1 min-h-[34px] px-2.5 py-1 rounded-md bg-primary-container/50 border border-primary/40 text-on-primary-container font-label text-label-sm inline-flex items-center justify-center gap-1 hover:bg-primary/20"
+                          >
+                            <AppIcon name="phone" className="w-3.5 h-3.5" />
+                            <span>Call</span>
+                          </button>
+                        </div>
                       )}
                     </div>
                   );
